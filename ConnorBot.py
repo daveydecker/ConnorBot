@@ -12,6 +12,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 from dateutil.relativedelta import relativedelta
 import asyncio
+from moviepy import VideoFileClip
 load_dotenv()
 imgExtension = ("png", "jpeg", "jpg", "gif")
 images = list()
@@ -286,4 +287,46 @@ async def sale(ctx, *, title):
     for GameID in deals:
         embed.add_field(name=f"${deals[GameID]} at {map[GameID]}", value=" ", inline=False)
     await ctx.send(embed=embed)
+
+GIF_MAX_WIDTH = 480
+GIF_MAX_SECONDS = 15
+
+def convertToGif(src, dest, fps):
+    with VideoFileClip(src, audio=False) as clip:
+        if clip.duration > GIF_MAX_SECONDS:
+            clip = clip.subclipped(0, GIF_MAX_SECONDS)
+        if clip.w > GIF_MAX_WIDTH:
+            clip = clip.resized(width=GIF_MAX_WIDTH)
+        clip.write_gif(dest, fps=fps, logger=None)
+
+@bot.command()
+async def toGif(ctx, *, arg1=15):
+    if ctx.message.reference is not None:
+        message = await ctx.channel.fetch_message(ctx.message.reference.message_id)
+    else:
+        message = ctx.message
+    fps = max(1, min(arg1, 30))
+    formats = (".mp4", ".m4v", ".webm", ".mkv", ".mov")
+    for attachment in message.attachments:
+        if attachment.filename.lower().endswith(formats):
+            filename = f"{attachment.id}_{attachment.filename}"
+            output = f"{uuid.uuid4()}.gif"
+            try:
+                await attachment.save(filename)
+                async with ctx.typing():
+                    await asyncio.to_thread(convertToGif, filename, output, fps)
+                limit = ctx.guild.filesize_limit if ctx.guild else 10 * 1024 * 1024
+                if os.path.getsize(output) > limit:
+                    await ctx.send("GIF came out too big to upload, try a lower fps or a shorter clip")
+                else:
+                    await ctx.send(file=discord.File(output))
+            except Exception as e:
+                print(f"toGif failed: {e}")
+                await ctx.send("Couldn't convert that video")
+            finally:
+                for path in (filename, output):
+                    if os.path.exists(path):
+                        os.remove(path)
+            return
+    await ctx.send("No valid file")
 bot.run(BOT_Token)
