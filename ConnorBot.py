@@ -1,5 +1,6 @@
 from homeassistant_api import Client
 from discord.ext import commands
+from discord import app_commands
 import discord
 import os
 import random
@@ -13,6 +14,7 @@ from zoneinfo import ZoneInfo
 from dateutil.relativedelta import relativedelta
 import asyncio
 from moviepy import VideoFileClip
+import yt_dlp
 load_dotenv()
 imgExtension = ("png", "jpeg", "jpg", "gif")
 images = list()
@@ -65,6 +67,7 @@ def appendCharacters(fortData):
 
 @bot.event
 async def on_ready():
+    await bot.tree.sync()
     appendImages()
 
 @bot.event
@@ -329,4 +332,39 @@ async def toGif(ctx, *, arg1=15):
                         os.remove(path)
             return
     await ctx.send("No valid file")
+
+def download_video(url, output_filename ="%(title)s.%(ext)s"):
+    ydl_opts = {"outtmpl": output_filename, "format": "bestvideo[ext=mp4][height<=720]+bestaudio[ext=m4a]/best[ext=mp4][height<=720]/best", "quiet": False, "noplaylist": True}
+    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        ydl.download([url])
+
+@bot.tree.command(name="video-download", description="Downloads a video from a link and can convert it into a gif")
+@app_commands.describe(url="The URL to download")
+@app_commands.describe(gif="Convert to a Gif?")
+async def download_url(interaction: discord.Interaction, url: str, gif: bool = False):
+    await interaction.response.defer()
+    outputExt = "gif" if gif else "mp4"
+    filename = f"{uuid.uuid4()}.mp4"
+    output = f"{uuid.uuid4()}.{outputExt}"
+    try:
+        await asyncio.to_thread(download_video, url, output_filename=filename)
+        result = filename
+        
+        if gif:
+            await asyncio.to_thread(convertToGif, filename, output, 15)
+            result = output
+        limit = interaction.guild.filesize_limit if interaction.guild else 10 * 1024 * 1024
+        if os.path.getsize(result) > limit:
+            await interaction.followup.send("File is too big to upload")
+        else:
+            await interaction.followup.send(file=discord.File(result))
+    except Exception as e:
+        print(f"Download failed: {e}")
+        await interaction.followup.send("Something went wrong")
+    finally:
+        for path in (filename, output):
+            if os.path.exists(path):
+                os.remove(path)
+    return
+    
 bot.run(BOT_Token)
