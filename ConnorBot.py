@@ -333,21 +333,34 @@ async def toGif(ctx, *, arg1=15):
             return
     await ctx.send("No valid file")
 
-def download_video(url, output_filename ="%(title)s.%(ext)s"):
-    ydl_opts = {"outtmpl": output_filename, "format": "bestvideo[ext=mp4][height<=720]+bestaudio[ext=m4a]/best[ext=mp4][height<=720]/best", "quiet": False, "noplaylist": True}
+def download_video(url, audio_only, output_filename="%(title)s.%(ext)s"):
+    ydl_opts = {"outtmpl": output_filename, "quiet": False, "noplaylist": True}
+    if audio_only:
+        ydl_opts["format"] = "bestaudio/best"
+        ydl_opts["outtmpl"] = os.path.splitext(output_filename)[0] + ".%(ext)s"
+        ydl_opts["postprocessors"] = [{
+            "key": "FFmpegExtractAudio",
+            "preferredcodec": "mp3",
+            "preferredquality": "192",
+        }]
+    else:
+        ydl_opts["format"] = "bestvideo[ext=mp4][height<=720]+bestaudio[ext=m4a]/best[ext=mp4][height<=720]/best"
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         ydl.download([url])
 
 @bot.tree.command(name="video-download", description="Downloads a video from a link and can convert it into a gif")
 @app_commands.describe(url="The URL to download")
 @app_commands.describe(gif="Convert to a Gif?")
-async def download_url(interaction: discord.Interaction, url: str, gif: bool = False):
+@app_commands.describe(audio_only="Only download audio?")
+async def download_url(interaction: discord.Interaction, url: str, gif: bool = False, audio_only: bool = False):
     await interaction.response.defer()
-    outputExt = "gif" if gif else "mp4"
-    filename = f"{uuid.uuid4()}.mp4"
-    output = f"{uuid.uuid4()}.{outputExt}"
+    if gif and audio_only:
+        audio_only = False
+    outputExt = "mp3" if audio_only else "mp4"
+    filename = f"{uuid.uuid4()}.{outputExt}"
+    output = f"{uuid.uuid4()}.gif"
     try:
-        await asyncio.to_thread(download_video, url, output_filename=filename)
+        await asyncio.to_thread(download_video, url, audio_only, output_filename=filename)
         result = filename
         
         if gif:
