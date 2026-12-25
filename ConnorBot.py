@@ -373,7 +373,8 @@ async def download_url(interaction: discord.Interaction, url: str, gif: bool = F
             await interaction.followup.send(file=discord.File(result))
     except Exception as e:
         print(f"Download failed: {e}")
-        await interaction.followup.send("Something went wrong")
+        reason = str(e).split(": ")[-1]
+        await interaction.followup.send(f"Something went wrong: {reason}")
     finally:
         for path in (filename, output):
             if os.path.exists(path):
